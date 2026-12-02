@@ -1,10 +1,13 @@
 r"""Vision inspection service for the EV battery plant simulator.
 
 Run from the vision-inspector folder:  .\.venv\Scripts\python.exe service.py
+It uses the battery cell top model once it has been trained (train_battery_tops.bat), else the metal nut model.
+To pick one:  .\.venv\Scripts\python.exe service.py metal_nut   (or battery_top)
 """
 import base64
 import io
 import random
+import sys
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -20,11 +23,27 @@ from anomalib.data import PredictDataset
 from anomalib.engine import Engine
 from anomalib.models import Patchcore
 
-from inspection import PASS_BELOW, REJECT_ABOVE, verdict
+from inspection import BANDS, verdict
 
 PORT = 8091
-TEST_DIR = Path("datasets/MVTecAD/metal_nut/test")
-CKPT = max(Path("results").rglob("model.ckpt"), key=lambda p: p.stat().st_mtime)
+# Each dataset: its test images (what the line "sees") and where its trained model is saved.
+DATASETS = {
+    "battery_top": (Path("datasets/BatteryTop/test"), Path("results/Patchcore/battery_top")),
+    "metal_nut": (Path("datasets/MVTecAD/metal_nut/test"), Path("results/Patchcore/MVTecAD/metal_nut")),
+}
+
+
+def pick_dataset() -> str:
+    if len(sys.argv) > 1:
+        if sys.argv[1] not in DATASETS:
+            raise SystemExit(f"Unknown dataset {sys.argv[1]!r}: use battery_top or metal_nut")
+        return sys.argv[1]
+    return "battery_top" if any(DATASETS["battery_top"][1].rglob("model.ckpt")) else "metal_nut"
+
+
+DATASET = pick_dataset()
+TEST_DIR, RESULTS = DATASETS[DATASET]
+CKPT = max(RESULTS.rglob("model.ckpt"), key=lambda p: p.stat().st_mtime)
 
 model = Patchcore(visualizer=False)
 engine = Engine()
@@ -59,7 +78,7 @@ def heatmap_overlay(photo: Image.Image, amap: np.ndarray) -> Image.Image:
 @asynccontextmanager
 async def lifespan(app):
     score_image(images[0], load_weights=True)  # load the weights once at startup
-    print(f"\nVision inspector ready on http://localhost:{PORT}\n")
+    print(f"\nVision inspector ready on http://localhost:{PORT} (model: {DATASET})\n")
     yield
 
 
@@ -69,7 +88,7 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], all
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "images": len(images), "pass_below": PASS_BELOW, "reject_above": REJECT_ABOVE}
+    return {"status": "ok", "model": DATASET, "images": len(images), "pass_below": BANDS[DATASET][0], "reject_above": BANDS[DATASET][1]}
 
 
 @app.get("/inspect")
@@ -91,7 +110,7 @@ def inspect(image: str | None = None, kind: str | None = None):
         "image": f"{path.parent.name}/{path.name}",
         "truth": path.parent.name,
         "score": round(score, 3),
-        "verdict": verdict(score),
+        "verdict": verdict(score, DATASET),
         "photo": to_png_base64(photo),
         "heatmap": to_png_base64(heatmap_overlay(photo, amap)),
     }
