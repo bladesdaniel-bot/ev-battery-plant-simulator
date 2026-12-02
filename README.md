@@ -91,10 +91,12 @@ reconnects when it comes back. With the inspector down, modules pass the vision
 gate uninspected.
 
 **One click on Windows.** With this repo and the spc-monitor repo side by side in
-one folder, `Start Plant.bat` in that folder starts all three in order: it starts
+one folder, `tools/Start Plant.bat` starts all three in order: it starts
 the inspector and waits until the model is loaded, starts the monitor, then opens
 the simulator and the Line HMI. Anything already running is left alone, and a
-simulator that is already open is not opened twice.
+simulator that is already open is not opened twice. Run it from the `tools`
+folder, or copy it into the folder that holds both repos and run it from there.
+Build the simulator first (`npm run build`).
 
 ## Plant control and E-stops
 
@@ -313,6 +315,7 @@ https://www.mvtec.com/company/research/datasets/mvtec-ad
   plant control, E-stops, the vision gate, andons, setpoints, station I/O and cell guards.
 - `src/index.html`: page shell; the build inlines the compiled app into it.
 - `vision-inspector/`: Python defect-detection models (PatchCore via anomalib); see Vision inspector above.
+- `tools/Start Plant.bat`: one-click start for the vision inspector, the SPC monitor, the simulator and the Line HMI (Windows).
 
 Full annotated tree: [Directory Tree](Directory%20Tree/Directory%20Tree)
 
